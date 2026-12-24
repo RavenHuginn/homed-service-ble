@@ -3,10 +3,13 @@
 
 #include <QDBusArgument>
 #include <QDBusConnection>
+#include <QDBusPendingCallWatcher>
+#include <QSet>
 #include <QSettings>
 
 typedef QMap <QString, QVariant> PropertyList;
 typedef QMap <QString, PropertyList> InterfaceList;
+typedef QMap <QDBusObjectPath, InterfaceList> ManagedObjectList;
 
 class Adapter : public QObject
 {
@@ -15,15 +18,19 @@ class Adapter : public QObject
 public:
 
     Adapter(QSettings *config, QObject *parent);
+    void pollDevice(const QString &address);
 
 private:
 
     QDBusConnection m_bus;
     QString m_path;
     bool m_debug;
+    QSet <QString> m_polling;
 
+    QString devicePath(const QString &address);
     void startDiscovery(void);
     void parseProperties(const QString &path, const PropertyList &properties);
+    void readCharacteristics(const QString &address);
 
 private slots:
 
