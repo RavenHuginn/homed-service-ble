@@ -117,7 +117,7 @@ void BLE::getProperties(const QString &deviceName)
 
     if (device.isNull() || !device->active())
         return;
-    
+
     if (device->type() == "mclh09")
         m_adapter->pollDevice(device->address());
 
