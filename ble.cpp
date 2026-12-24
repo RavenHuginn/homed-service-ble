@@ -115,11 +115,11 @@ void BLE::getProperties(const QString &deviceName)
 {
     const Device &device = m_devices->byName(deviceName);
 
-    if (device->type() == "mclh09")
-        m_adapter->pollDevice(device->address());
-
     if (device.isNull() || !device->active())
         return;
+    
+    if (device->type() == "mclh09")
+        m_adapter->pollDevice(device->address());
 
     emit endpointUpdated(device.data());
 }
