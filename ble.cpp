@@ -182,7 +182,7 @@ void BLE::dataReceived(const QString &address, const QString &uuid, const QByteA
         MCLH09 *sensor = static_cast <MCLH09*> (it.value().data());
         qint64 now = QDateTime::currentSecsSinceEpoch();
 
-        if (check || now - sensor->lastPoll() >= 1800)
+        if (check || now - sensor->lastPoll() >= 900)
         {
             sensor->setLastPoll(now);
             m_adapter->pollDevice(address);
