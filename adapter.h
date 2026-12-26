@@ -4,7 +4,7 @@
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusPendingCallWatcher>
-#include <QSet>
+#include <QMap>
 #include <QSettings>
 
 typedef QMap <QString, QVariant> PropertyList;
@@ -25,12 +25,14 @@ private:
     QDBusConnection m_bus;
     QString m_path;
     bool m_debug;
-    QSet <QString> m_polling;
+    QMap <QString, quint32> m_polling;
+    quint32 m_pollSeq = 0;
 
     QString devicePath(const QString &address);
     void startDiscovery(void);
     void parseProperties(const QString &path, const PropertyList &properties);
     void readCharacteristics(const QString &address);
+    void finishPoll(const QString &address);
 
 private slots:
 
@@ -40,6 +42,8 @@ private slots:
 signals:
 
     void dataReceived(const QString &address, const QString &uuid, const QByteArray &data, qint16 rssi);
+    void pollFailed(const QString &address);
+
 
 };
 

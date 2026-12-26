@@ -11,6 +11,56 @@ static const QList <double> soilOutput = {60.0, 58.0, 54.0, 22.0, 2.0, 0.0};
 static const QList <double> lumiInput  = {911, 764, 741, 706, 645, 545, 196, 117, 24, 17, 0};
 static const QList <double> lumiOutput = {175300.0, 45400.0, 32100.0, 20300.0, 14760.0, 7600.0, 1200.0, 444.0, 29.0, 17.0, 0.0};
 
+void MCLH09::initExposes(void)
+{
+    const Endpoint &endpoint = m_endpoints.value(DEFAULT_ENDPOINT);
+
+    if (m_initialized || endpoint.isNull())
+        return;
+
+    m_initialized = true;
+    m_exposeOptions.insert("readInterval", QMap <QString, QVariant> {{"min", 60}, {"max", 86400}, {"step", 60}});
+    m_exposeOptions.insert("poll", QMap <QString, QVariant> {{"type", "button"}, {"icon", "mdi:refresh"}});
+
+    addExpose("readInterval");
+    addExpose("poll");
+    emit deviceUpdated(this);
+}
+
+qint64 MCLH09::pollInterval(void)
+{
+    const Endpoint &endpoint = m_endpoints.value(DEFAULT_ENDPOINT);
+
+    if (endpoint.isNull())
+        return 1800;
+
+    qint64 interval = endpoint->properties().value("readInterval", 1800).toLongLong();
+    return interval >= 60 ? interval : 1800;
+}
+
+void MCLH09::setProperty(const QString &name, const QVariant &value)
+{
+    const Endpoint &endpoint = m_endpoints.value(DEFAULT_ENDPOINT);
+
+    if (endpoint.isNull())
+        return;
+
+    if (name == "readInterval")
+    {
+        qint64 interval = value.toLongLong();
+        if (interval < 60)
+            interval = 60;
+        else if (interval > 86400)
+            interval = 86400;
+
+        if (endpoint->properties().value("readInterval") != interval)
+        {
+            endpoint->properties().insert("readInterval", interval);
+            emit endpointUpdated(this);
+        }
+    }
+}
+
 double MCLH09::interpolate(double value, const QList <double> &input, const QList <double> &output, bool limit)
 {
     int i = 0;
@@ -41,6 +91,17 @@ bool MCLH09::parseData(const QString &uuid, const QByteArray &data)
     QList <QVariant> values;
     bool update = false, check = false;
 
+    if (endpoint.isNull())
+        return false;
+
+    initExposes();
+
+    if (!endpoint->properties().contains("readInterval"))
+    {
+        endpoint->properties().insert("readInterval", 1800);
+        check = true;
+    }
+
     if (uuid == CHAR_UUID_MCLH09_BATTERY && data.size() >= 1)
     {
         names.append("battery");
@@ -64,7 +125,7 @@ bool MCLH09::parseData(const QString &uuid, const QByteArray &data)
     }
     else
     {
-        return false;
+        return check;
     }
 
     for (int i = 0; i < names.count(); i++)

@@ -1,6 +1,6 @@
+#include "devices/mclh09.h"
 #include "ble.h"
 #include "logger.h"
-#include "devices/mclh09.h"
 
 BLE::BLE(QSettings *config, QObject *parent) : QObject(parent), m_timer(new QTimer(this)), m_adapter(new Adapter(config, this)), m_devices(new DeviceList(config, parent)), m_events(QMetaEnum::fromType <Event> ())
 {
@@ -9,6 +9,16 @@ BLE::BLE(QSettings *config, QObject *parent) : QObject(parent), m_timer(new QTim
 
     connect(m_timer, &QTimer::timeout, this, &BLE::timeout);
     connect(m_adapter, &Adapter::dataReceived, this, &BLE::dataReceived);
+    connect(m_adapter, &Adapter::pollFailed, this, [this](const QString &address)
+    {
+        const Device &device = m_devices->value(address);
+
+        if (!device.isNull() && device->type() == "mclh09")
+        {
+            MCLH09 *sensor = static_cast <MCLH09*> (device.data());
+            sensor->setLastPoll(QDateTime::currentSecsSinceEpoch() - sensor->pollInterval() + 30);
+        }
+    });
 
     m_timer->setSingleShot(true);
     m_devices->init();
@@ -16,8 +26,12 @@ BLE::BLE(QSettings *config, QObject *parent) : QObject(parent), m_timer(new QTim
     for (auto it = m_devices->begin(); it != m_devices->end(); it++)
     {
         const Device &device = it.value();
+
         connect(device.data(), &DeviceObject::deviceUpdated, this, &BLE::deviceUpdated);
         connect(device.data(), &DeviceObject::endpointUpdated, this, &BLE::endpointUpdated);
+
+        if (device->type() == "mclh09")
+            device->parseData(QString(), QByteArray());
     }
 }
 
@@ -79,6 +93,24 @@ void BLE::updateDevice(const QString &deviceName, const QString &name, const QSt
 
     emit deviceEvent(device.data(), Event::updated);
     m_devices->storeDatabase(true);
+}
+
+void BLE::setDeviceProperty(const QString &deviceName, const QString &name, const QVariant &value)
+{
+    const Device &device = m_devices->byName(deviceName);
+
+    if (device.isNull() || !device->active() || device->type() != "mclh09")
+        return;
+
+    if (name == "poll")
+    {
+        logInfo << device << "manual poll requested";
+        m_adapter->pollDevice(device->address());
+        return;
+    }
+
+    static_cast <MCLH09*> (device.data())->setProperty(name, value);
+    m_devices->storeProperties();
 }
 
 void BLE::removeDevice(const QString &deviceName, bool blacklist)
@@ -172,17 +204,18 @@ void BLE::dataReceived(const QString &address, const QString &uuid, const QByteA
     if (it == m_devices->end() || !it.value()->active())
         return;
 
-    it.value()->updateLastSeen();
+    if (it.value()->type() != "mclh09" || uuid == CHAR_UUID_MCLH09_BATTERY || uuid == CHAR_UUID_MCLH09_DATA)
+        it.value()->updateLastSeen();
 
     if (rssi)
         it.value()->setRssi(rssi);
 
-    if (it.value()->type() == "mclh09" && uuid == SERVICE_UUID_MCLH09)
+    if (it.value()->type() == "mclh09" && uuid != CHAR_UUID_MCLH09_BATTERY && uuid != CHAR_UUID_MCLH09_DATA)
     {
         MCLH09 *sensor = static_cast <MCLH09*> (it.value().data());
         qint64 now = QDateTime::currentSecsSinceEpoch();
 
-        if (check || now - sensor->lastPoll() >= 900)
+        if (check || now - sensor->lastPoll() >= sensor->pollInterval())
         {
             sensor->setLastPoll(now);
             m_adapter->pollDevice(address);
